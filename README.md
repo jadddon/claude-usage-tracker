@@ -23,6 +23,23 @@ Files written at runtime (in `~/.claude/`):
 
 Colors: `<50%` terracotta, `50–80%` yellow, `≥80%` red. These are Claude Code's dark-theme RGB colors.
 
+## API billing mode
+
+Plan limits (`rate_limits`) only reach the status line for Pro/Max subscribers. On API-key billing:
+
+- The status line drops the 5h/7d sections and shows **today's spend across all chats**:
+  `✻ model · ctx ▰▱▱ % · $session · today $4.12`. The session `$` is your actual spend.
+- `statusline.py` logs each chat's cost increase into `~/.claude/spend.json` (daily totals, ~35 days).
+- The dashboard switches to **API mode** automatically when no plan limits have been seen in the
+  last 8 days. It shows a 7-day spend chart in the same vertical-bar style, with today, the 7-day
+  total and the daily average.
+- Optional budget: `export CLAUDE_DAILY_BUDGET=10`. The bars then scale to it, a white `◂` marks the
+  budget line, segments turn yellow at 50% and red at 80% of it, and the headline says how much is left.
+- Force a mode with `CLAUDE_USAGE_MODE=api` or `CLAUDE_USAGE_MODE=plan`.
+
+API rate limits (requests and tokens per minute) aren't passed to the status line, so the dashboard
+can't show them.
+
 ## Install
 
 ```bash

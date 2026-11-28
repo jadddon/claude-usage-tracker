@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Claude Code status line: model · context bar · cost · 5h/7d limit bars with reset timers."""
+"""Claude Code status line: model · context bar · cost · 5h/7d limit bars with reset timers.
+
+On API billing (no plan limits in the payload) it shows today's spend across all chats instead,
+logged to ~/.claude/spend.json for the dashboard's API mode.
+"""
 import json, os, sys, time
 
 try:
@@ -146,7 +150,53 @@ def log_history(shared, now):
     except Exception:
         pass
 
-rl = sync_limits(d.get("rate_limits") or {})
+def record_spend(session_id, total):
+    """Add this chat's cost increase since its last refresh to today's bucket in spend.json.
+
+    Each session's cost only grows, so the delta since we last saw it is new spend; a drop
+    (a fresh session reusing an id) counts the new total. Keeps ~35 days of daily totals.
+    """
+    path = os.path.expanduser("~/.claude/spend.json")
+    now = time.time()
+    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    try:
+        with open(path) as f:
+            sp = json.load(f)
+    except Exception:
+        sp = {}
+    sessions, days = sp.setdefault("sessions", {}), sp.setdefault("days", {})
+    known = session_id in sessions
+    prev = sessions.get(session_id, {}).get("cost", 0.0)
+    if known and prev == total and now - sessions[session_id].get("seen", 0) < 3600:
+        return days.get(today, 0.0)            # nothing new; skip the write
+    delta = total - prev if total >= prev else total
+    sessions[session_id] = {"cost": total, "seen": now}
+    if delta > 0:
+        days[today] = round(days.get(today, 0.0) + delta, 6)
+    cutoff = now - 35 * 86400
+    sp["sessions"] = {k: v for k, v in sessions.items() if v.get("seen", 0) > now - 8 * 86400}
+    sp["days"] = {k: v for k, v in days.items()
+                  if time.mktime(time.strptime(k, "%Y-%m-%d")) > cutoff}
+    sp["updated_at"] = now
+    try:
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(sp, f)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+    return sp["days"].get(today, 0.0)
+
+today_spend = None
+if cost is not None and d.get("session_id"):
+    today_spend = record_spend(d["session_id"], float(cost))
+
+own_limits = d.get("rate_limits") or {}
+if not own_limits and today_spend is not None:
+    # API billing (no plan limits): show today's spend across all chats instead.
+    parts.append(f"{SECONDARY}today{R} {CLAUDE}${today_spend:.2f}{R}")
+
+rl = sync_limits(own_limits) if own_limits else {}
 for key, label in (("five_hour", "5h"), ("seven_day", "7d")):
     w = rl.get(key)
     if isinstance(w, dict) and w.get("used_percentage") is not None:
