@@ -25,12 +25,16 @@ if [ -z "${ITERM_SESSION_ID:-}" ]; then
   UUID=""
 fi
 
-osascript - "$UUID" "$WIDTH" "$NAME" "$TRACKER" <<'EOF'
+# ttys that already run a tracker, e.g. "/dev/ttys004 /dev/ttys007" (matches iTerm2's `tty of session`).
+TRACKER_TTYS="$(ps -axo tty=,command= | awk '/limits-watch\.py/ && !/awk/ && $1 != "??" {printf "/dev/%s ", $1}')"
+
+osascript - "$UUID" "$WIDTH" "$NAME" "$TRACKER" "$TRACKER_TTYS" <<'EOF'
 on run argv
   set targetId to item 1 of argv
   set paneWidth to (item 2 of argv) as integer
   set paneName to item 3 of argv
   set cmd to item 4 of argv
+  set trackerTtys to item 5 of argv
   tell application "iTerm2"
     set target to missing value
     set targetTab to missing value
@@ -51,10 +55,11 @@ on run argv
       set targetTab to current tab of current window
       set target to current session of targetTab
     end if
-    -- skip if this tab already shows a tracker
+    -- skip if this tab already runs a tracker (by its tty, not by screen text: a chat
+    -- that merely mentions "Claude usage" must not count as a tracker)
     repeat with s in sessions of targetTab
-      if (name of s) contains paneName then return
-      if (contents of s) contains "Claude usage" then return
+      set sTty to (tty of s)
+      if sTty is not "" and trackerTtys contains (sTty & " ") then return
     end repeat
     tell target
       set newSession to (split vertically with default profile)
