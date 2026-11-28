@@ -29,8 +29,21 @@ Colors: `<50%` terracotta, `50–80%` yellow, `≥80%` red. These are Claude Cod
 ./install.sh
 ```
 
-This symlinks both scripts into `~/.claude/` and sets `statusLine` in `~/.claude/settings.json`
-(the existing settings are backed up first). Needs `python3` and `jq`.
+This symlinks the scripts into `~/.claude/`, sets `statusLine` and adds the auto-open
+`SessionStart` hook in `~/.claude/settings.json` (the existing settings are backed up first). It also
+prints an optional shell wrapper for `claude agents`. Needs `python3` and `jq`.
+
+## Auto-open
+
+- **`open-usage-pane.sh`** opens a narrow (30-column) iTerm2 split running the dashboard beside
+  the chat, keeping focus on the chat.
+- A `SessionStart` hook (matcher `startup`) runs it for every new chat, including agent-view
+  background sessions.
+- The optional `claude()` shell wrapper runs it when you open `claude agents`, which doesn't start a
+  session by itself.
+- No duplicates: it skips a tab that already shows a tracker. When it isn't run from an iTerm2 pane
+  (for example background sessions), it only opens one if no tracker is running anywhere.
+- It only works in iTerm2 and does nothing elsewhere. Set `CLAUDE_USAGE_PANE_COLS` to change the width.
 
 ## Use
 
